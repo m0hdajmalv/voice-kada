@@ -224,7 +224,7 @@ function processVoiceCommand(text){
 
   const found = customers.filter(c =>
     t.includes(c.name.toLowerCase())
-  );
+  ); 
 
   if(found.length !== 1){
     voiceReply("ഉപഭോക്താവിനെ തിരിച്ചറിയാൻ കഴിഞ്ഞില്ല. പേര് വീണ്ടും പറയൂ.");
