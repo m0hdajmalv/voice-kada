@@ -63,6 +63,7 @@ button{border:0;background:#087b59;color:white;font-weight:bold}
 <option value="en-IN">English</option>
 </select>
 <button onclick="startVoice()">🎤 അമർത്തി സംസാരിക്കുക</button>
+<button class="secondary" onclick="stopVoice()">⏹ സംഭാഷണം നിർത്തുക</button>
 <p id="voiceResult"></p>
 <p id="voiceStatus">Voice ഉപയോഗിക്കാൻ തയ്യാറാണ്</p>
 </section>
@@ -136,35 +137,72 @@ function entry(type){
  selectCustomer(selected);
 }
 
+let recognition = null;
+let voiceActive = false;
+let voiceSpeaking = false;
+
 function startVoice(){
- const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
- if(!SpeechRecognition){
-  alert("ഈ Browser-ൽ Voice Recognition ലഭ്യമല്ല. Chrome ഉപയോഗിക്കുക.");
-  return;
- }
- const recognition=new SpeechRecognition();
- recognition.lang=document.getElementById("language").value;
- recognition.continuous=false;
- recognition.interimResults=false;
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
- document.getElementById("voiceStatus").textContent="🎤 കേൾക്കുന്നു...";
+  if(!SpeechRecognition){
+    alert("ഈ ബ്രൗസറിൽ Voice Recognition ലഭ്യമല്ല.");
+    return;
+  }
 
- recognition.onresult=function(event){
-  const text=event.results[0][0].transcript.trim();
-  document.getElementById("voiceResult").textContent="നിങ്ങൾ പറഞ്ഞത്: "+text;
-  document.getElementById("voiceStatus").textContent="ശബ്ദം തിരിച്ചറിഞ്ഞു";
-  processVoiceCommand(text);
- };
+  if(voiceActive) return;
 
- recognition.onerror=function(event){
-  document.getElementById("voiceStatus").textContent="വീണ്ടും ശ്രമിക്കുക: "+event.error;
- };
+  voiceActive = true;
 
- recognition.onend=function(){
-  document.getElementById("voiceStatus").textContent="Voice തയ്യാറാണ്";
- };
+  recognition = new SpeechRecognition();
+  recognition.lang = document.getElementById("language").value;
+  recognition.continuous = true;
+  recognition.interimResults = false;
 
- recognition.start();
+  recognition.onresult = function(event){
+    const result = event.results[event.results.length - 1];
+    if(!result.isFinal) return;
+
+    const text = result[0].transcript.trim();
+
+    document.getElementById("voiceResult").textContent =
+      "നിങ്ങൾ പറഞ്ഞത്: " + text;
+
+    processVoiceCommand(text);
+  };
+
+  recognition.onerror = function(event){
+    document.getElementById("voiceStatus").textContent =
+      "ശബ്ദം തിരിച്ചറിയുന്നതിൽ പ്രശ്നം: " + event.error;
+  };
+
+  recognition.onend = function(){
+    if(voiceActive && !voiceSpeaking){
+      try { recognition.start(); } catch(e) {}
+    }
+  };
+
+  document.getElementById("voiceStatus").textContent =
+    "🎤 കേൾക്കുന്നു...";
+
+  try {
+    recognition.start();
+  } catch(e) {
+    voiceActive = false;
+    document.getElementById("voiceStatus").textContent =
+      "വീണ്ടും മൈക്ക് അമർത്തുക.";
+  }
+}
+
+function stopVoice(){
+  voiceActive = false;
+  voiceSpeaking = false;
+
+  if(recognition){
+    recognition.stop();
+  }
+
+  document.getElementById("voiceStatus").textContent =
+    "സംഭാഷണം നിർത്തി.";
 }
 
 let pendingVoiceAction = null;
@@ -172,13 +210,37 @@ let pendingVoiceAction = null;
 function voiceReply(message){
   document.getElementById("voiceStatus").textContent = message;
 
-  if ("speechSynthesis" in window) {
-    speechSynthesis.cancel();
-    const speech = new SpeechSynthesisUtterance(message);
-    speech.lang = "ml-IN";
-    speech.rate = 0.9;
-    speechSynthesis.speak(speech);
+  if(!("speechSynthesis" in window)) return;
+
+  voiceSpeaking = true;
+
+  if(recognition){
+    try { recognition.stop(); } catch(e) {}
   }
+
+  speechSynthesis.cancel();
+
+  const speech = new SpeechSynthesisUtterance(message);
+  speech.lang = "ml-IN";
+  speech.rate = 0.9;
+
+  speech.onend = function(){
+    voiceSpeaking = false;
+
+    if(voiceActive && recognition){
+      try { recognition.start(); } catch(e) {}
+    }
+  };
+
+  speech.onerror = function(){
+    voiceSpeaking = false;
+
+    if(voiceActive && recognition){
+      try { recognition.start(); } catch(e) {}
+    }
+  };
+
+  speechSynthesis.speak(speech);
 }
 
 function processVoiceCommand(text){
