@@ -1,0 +1,130 @@
+
+<!DOCTYPE html>
+<html lang="ml">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice Kada</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f6f2;color:#18352b;font-family:Arial,sans-serif}
+header{background:#087b59;color:white;padding:22px;border-radius:0 0 20px 20px}
+header h1{margin:0}
+main{max-width:600px;margin:auto;padding:15px}
+.card{background:white;padding:17px;margin-bottom:15px;border-radius:15px;box-shadow:0 2px 8px #0001}
+h2{font-size:19px;margin-top:0}
+input,button,select{width:100%;padding:14px;margin:6px 0;border-radius:10px;font-size:16px}
+input{border:1px solid #ccd9d0}
+button{border:0;background:#087b59;color:white;font-weight:bold}
+.secondary{background:#e5f3ed;color:#087b59}
+.customer{padding:13px;border-bottom:1px solid #ddd}
+.row{display:flex;gap:8px}
+.row button{flex:1}
+.small{font-size:13px;color:#667}
+#details{display:none}
+</style>
+</head>
+<body>
+<header>
+<h1>🎙️ Voice Kada</h1>
+<p>സംസാരിക്കൂ... കടക്കണക്ക് സൂക്ഷിക്കൂ</p>
+</header>
+<main>
+
+<section class="card">
+<h2>👤 പുതിയ ഉപഭോക്താവ്</h2>
+<input id="name" placeholder="ഉപഭോക്താവിന്റെ പേര്">
+<input id="phone" placeholder="ഫോൺ നമ്പർ (ഐച്ഛികം)" inputmode="tel">
+<button onclick="addCustomer()">ഉപഭോക്താവിനെ ചേർക്കുക</button>
+</section>
+
+<section class="card">
+<h2>📒 ഉപഭോക്താക്കൾ</h2>
+<input id="search" placeholder="പേര് തിരയുക" oninput="showCustomers()">
+<div id="customers"></div>
+</section>
+
+<section class="card" id="details">
+<h2 id="customerName"></h2>
+<h2 id="balance">₹0</h2>
+<p class="small">നിലവിലെ ബാലൻസ്</p>
+<div class="row">
+<button onclick="entry('credit')">കടം ചേർക്കുക</button>
+<button class="secondary" onclick="entry('payment')">പണം ലഭിച്ചു</button>
+</div>
+<div id="ledger"></div>
+</section>
+
+</main>
+<script>
+let customers=JSON.parse(localStorage.getItem("vk_customers")||"[]");
+let selected=null;
+
+function save(){
+ localStorage.setItem("vk_customers",JSON.stringify(customers));
+ showCustomers();
+}
+
+function addCustomer(){
+ let name=document.getElementById("name").value.trim();
+ let phone=document.getElementById("phone").value.trim();
+ if(!name){alert("പേര് നൽകുക");return;}
+ if(customers.some(c=>c.name.toLowerCase()===name.toLowerCase())){
+  alert("ഈ ഉപഭോക്താവ് നിലവിലുണ്ട്");return;
+ }
+ let c={id:Date.now(),name,phone,entries:[]};
+ customers.push(c);
+ save();
+ document.getElementById("name").value="";
+ document.getElementById("phone").value="";
+ selectCustomer(c.id);
+}
+
+function showCustomers(){
+ let q=document.getElementById("search").value.toLowerCase();
+ let box=document.getElementById("customers");
+ box.innerHTML="";
+ customers.filter(c=>c.name.toLowerCase().includes(q)).forEach(c=>{
+  let bal=c.entries.reduce((a,e)=>a+(e.type==="credit"?e.amount:-e.amount),0);
+  let div=document.createElement("div");
+  div.className="customer";
+  div.textContent=c.name+" — ₹"+bal.toLocaleString("en-IN");
+  div.onclick=()=>selectCustomer(c.id);
+  box.appendChild(div);
+ });
+ if(!box.children.length)box.textContent="ഉപഭോക്താക്കൾ ഇല്ല";
+}
+
+function selectCustomer(id){
+ selected=id;
+ let c=customers.find(x=>x.id===id);
+ if(!c)return;
+ document.getElementById("details").style.display="block";
+ document.getElementById("customerName").textContent=c.name;
+ let bal=c.entries.reduce((a,e)=>a+(e.type==="credit"?e.amount:-e.amount),0);
+ document.getElementById("balance").textContent="₹"+bal.toLocaleString("en-IN");
+ let ledger=document.getElementById("ledger");
+ ledger.innerHTML="<h3>ഇടപാടുകൾ</h3>";
+ c.entries.slice().reverse().forEach(e=>{
+  let p=document.createElement("p");
+  p.textContent=(e.type==="credit"?"കടം +":"തിരിച്ചടവ് -")+" ₹"+e.amount+" | "+e.date;
+  ledger.appendChild(p);
+ });
+}
+
+function entry(type){
+ let amount=Number(prompt("തുക നൽകുക"));
+ if(!amount||amount<=0)return;
+ let c=customers.find(x=>x.id===selected);
+ if(!c)return;
+ let action=type==="credit"?"കടമായി":"തിരിച്ചടവായി";
+ if(!confirm(c.name+"ന് ₹"+amount+" "+action+" രേഖപ്പെടുത്തട്ടേ?"))return;
+ c.entries.push({type,amount,date:new Date().toLocaleString("en-IN")});
+ save();
+ selectCustomer(selected);
+}
+
+showCustomers();
+</script>
+</body>
+</html>
