@@ -284,9 +284,25 @@ function processVoiceCommand(text){
   const amountMatch = t.match(/\d+/);
   const amount = amountMatch ? Number(amountMatch[0]) : 0;
 
-  const found = customers.filter(c =>
-    t.includes(c.name.toLowerCase())
-  ); 
+  const nameAliases = {
+  "arun": ["arun", "അരുൺ", "അരുണ്", "aroon"],
+  "ashiq": ["ashiq", "ആഷിഖ്", "ആശിഖ്", "അഷിഖ്"],
+  "meem": ["meem", "മീം"],
+  "sunu": ["sunu", "സുനു"],
+  "podi": ["podi", "പൊടി"]
+};
+
+const normalizeName = value =>
+  value.toLowerCase().replace(/[\s.,!?]/g, "");
+
+const found = customers.filter(c => {
+  const savedName = normalizeName(c.name);
+  const aliases = nameAliases[savedName] || [c.name];
+
+  return aliases.some(alias =>
+    normalizeName(t).includes(normalizeName(alias))
+  );
+});
 
   if(found.length !== 1){
     voiceReply("ആളെ തിരിച്ചറിയാൻ കഴിഞ്ഞില്ല. പേര് വീണ്ടും പറയൂ.");
