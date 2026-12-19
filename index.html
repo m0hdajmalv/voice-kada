@@ -167,52 +167,95 @@ function startVoice(){
  recognition.start();
 }
 
-function processVoiceCommand(text){
- const t=text.toLowerCase();
- const amountMatch=t.match(/\d+/);
- const amount=amountMatch?Number(amountMatch[0]):0;
+let pendingVoiceAction = null;
 
- const found=customers.filter(c=>
-  t.includes(c.name.toLowerCase())
- );
+function voiceReply(message){
+  document.getElementById("voiceStatus").textContent = message;
 
- if(found.length!==1){
-  document.getElementById("voiceStatus").textContent=
-   "ഉപഭോക്താവിനെ തിരിച്ചറിയാൻ കഴിഞ്ഞില്ല. പേര് വീണ്ടും പറയുക.";
-  return;
- }
-
- const c=found[0];
-
- if(/balance|ബാലൻസ്|എത്ര/.test(t)){
-  selectCustomer(c.id);
-  document.getElementById("voiceStatus").textContent=
-   c.name+"ന്റെ ബാലൻസ് കാണിക്കുന്നു.";
-  return;
- }
-
- const isPayment=/payment|paid|തിരിച്ചടവ്|അടച്ചു|ലഭിച്ചു/.test(t);
- const isCredit=/credit|കടം|ചേർക്കൂ|ചേർക്കുക/.test(t);
-
- if(amount>0&&(isPayment||isCredit)){
-  const type=isPayment?"payment":"credit";
-  const action=isPayment?"തിരിച്ചടവായി":"കടമായി";
-
-  if(confirm(c.name+"ന് ₹"+amount+" "+action+" ചേർക്കട്ടേ?")){
-   c.entries.push({
-    type:type,
-    amount:amount,
-    date:new Date().toLocaleString("en-IN")
-   });
-   save();
-   selectCustomer(c.id);
-   document.getElementById("voiceStatus").textContent="ഇടപാട് രേഖപ്പെടുത്തി";
+  if ("speechSynthesis" in window) {
+    speechSynthesis.cancel();
+    const speech = new SpeechSynthesisUtterance(message);
+    speech.lang = "ml-IN";
+    speech.rate = 0.9;
+    speechSynthesis.speak(speech);
   }
-  return;
- }
+}
 
- document.getElementById("voiceStatus").textContent=
-  "കമാൻഡ് വ്യക്തമായില്ല. വീണ്ടും പറയുക.";
+function processVoiceCommand(text){
+  const t = text.toLowerCase().trim();
+
+  // Confirmation handling
+  if(pendingVoiceAction){
+    if(/അതെ|ശരി|yes|ok|confirm/i.test(t)){
+      const action = pendingVoiceAction;
+      pendingVoiceAction = null;
+
+      if(action.type === "balance"){
+        selectCustomer(action.customer.id);
+        const total = action.customer.entries.reduce(
+          (sum,e)=>sum + (e.type==="credit" ? Number(e.amount) : -Number(e.amount)),0
+        );
+        voiceReply(action.customer.name+"ന്റെ നിലവിലെ ബാലൻസ് "+total+" രൂപയാണ്.");
+      } else {
+        action.customer.entries.push({
+          type:action.type,
+          amount:action.amount,
+          date:new Date().toLocaleString("en-IN")
+        });
+        save();
+        selectCustomer(action.customer.id);
+        voiceReply("രേഖപ്പെടുത്തി. നന്ദി.");
+      }
+      return;
+    }
+
+    if(/വേണ്ട|ഇല്ല|no|cancel|റദ്ദ്/i.test(t)){
+      pendingVoiceAction = null;
+      voiceReply("ശരി. റദ്ദാക്കി.");
+      return;
+    }
+
+    voiceReply("അതെ അല്ലെങ്കിൽ വേണ്ട എന്ന് പറയൂ.");
+    return;
+  }
+
+  const amountMatch = t.match(/\d+/);
+  const amount = amountMatch ? Number(amountMatch[0]) : 0;
+
+  const found = customers.filter(c =>
+    t.includes(c.name.toLowerCase())
+  );
+
+  if(found.length !== 1){
+    voiceReply("ഉപഭോക്താവിനെ തിരിച്ചറിയാൻ കഴിഞ്ഞില്ല. പേര് വീണ്ടും പറയൂ.");
+    return;
+  }
+
+  const c = found[0];
+
+  if(/balance|ബാലൻസ്|ബാക്കി|എത്ര രൂപ/.test(t)){
+    pendingVoiceAction = {type:"balance",customer:c};
+    voiceReply(c.name+"ന്റെ ബാലൻസ് പരിശോധിക്കട്ടേ?");
+    return;
+  }
+
+  const isPayment = /payment|paid|തിരിച്ചടവ്|അടച്ചു|ലഭിച്ചു/.test(t);
+  const isCredit = /credit|കടം|ചേർക്കൂ|പേർക്ക്/.test(t);
+
+  if(amount > 0 && (isPayment || isCredit)){
+    pendingVoiceAction = {
+      type:isPayment ? "payment" : "credit",
+      customer:c,
+      amount:amount
+    };
+
+    voiceReply(c.name+"ന് "+amount+" രൂപ "+
+      (isPayment ? "തിരിച്ചടവായി" : "കടമായി")+
+      " ചേർക്കട്ടേ?");
+    return;
+  }
+
+  voiceReply("എന്താണ് ചെയ്യേണ്ടതെന്ന് മനസ്സിലായില്ല. വീണ്ടും പറയൂ.");
 }
 
 showCustomers();
