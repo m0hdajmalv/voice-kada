@@ -55,6 +55,18 @@ button{border:0;background:#087b59;color:white;font-weight:bold}
 <div id="ledger"></div>
 </section>
 
+<section class="card">
+<h2>🎙️ Hey Bill Book</h2>
+<p>സംസാരിച്ച് കടക്കണക്ക് നിയന്ത്രിക്കാം</p>
+<select id="language">
+<option value="ml-IN">മലയാളം</option>
+<option value="en-IN">English</option>
+</select>
+<button onclick="startVoice()">🎤 അമർത്തി സംസാരിക്കുക</button>
+<p id="voiceResult"></p>
+<p id="voiceStatus">Voice ഉപയോഗിക്കാൻ തയ്യാറാണ്</p>
+</section>
+
 </main>
 <script>
 let customers=JSON.parse(localStorage.getItem("vk_customers")||"[]");
@@ -122,6 +134,85 @@ function entry(type){
  c.entries.push({type,amount,date:new Date().toLocaleString("en-IN")});
  save();
  selectCustomer(selected);
+}
+
+function startVoice(){
+ const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SpeechRecognition){
+  alert("ഈ Browser-ൽ Voice Recognition ലഭ്യമല്ല. Chrome ഉപയോഗിക്കുക.");
+  return;
+ }
+ const recognition=new SpeechRecognition();
+ recognition.lang=document.getElementById("language").value;
+ recognition.continuous=false;
+ recognition.interimResults=false;
+
+ document.getElementById("voiceStatus").textContent="🎤 കേൾക്കുന്നു...";
+
+ recognition.onresult=function(event){
+  const text=event.results[0][0].transcript.trim();
+  document.getElementById("voiceResult").textContent="നിങ്ങൾ പറഞ്ഞത്: "+text;
+  document.getElementById("voiceStatus").textContent="ശബ്ദം തിരിച്ചറിഞ്ഞു";
+  processVoiceCommand(text);
+ };
+
+ recognition.onerror=function(event){
+  document.getElementById("voiceStatus").textContent="വീണ്ടും ശ്രമിക്കുക: "+event.error;
+ };
+
+ recognition.onend=function(){
+  document.getElementById("voiceStatus").textContent="Voice തയ്യാറാണ്";
+ };
+
+ recognition.start();
+}
+
+function processVoiceCommand(text){
+ const t=text.toLowerCase();
+ const amountMatch=t.match(/\d+/);
+ const amount=amountMatch?Number(amountMatch[0]):0;
+
+ const found=customers.filter(c=>
+  t.includes(c.name.toLowerCase())
+ );
+
+ if(found.length!==1){
+  document.getElementById("voiceStatus").textContent=
+   "ഉപഭോക്താവിനെ തിരിച്ചറിയാൻ കഴിഞ്ഞില്ല. പേര് വീണ്ടും പറയുക.";
+  return;
+ }
+
+ const c=found[0];
+
+ if(/balance|ബാലൻസ്|എത്ര/.test(t)){
+  selectCustomer(c.id);
+  document.getElementById("voiceStatus").textContent=
+   c.name+"ന്റെ ബാലൻസ് കാണിക്കുന്നു.";
+  return;
+ }
+
+ const isPayment=/payment|paid|തിരിച്ചടവ്|അടച്ചു|ലഭിച്ചു/.test(t);
+ const isCredit=/credit|കടം|ചേർക്കൂ|ചേർക്കുക/.test(t);
+
+ if(amount>0&&(isPayment||isCredit)){
+  const type=isPayment?"payment":"credit";
+  const action=isPayment?"തിരിച്ചടവായി":"കടമായി";
+
+  if(confirm(c.name+"ന് ₹"+amount+" "+action+" ചേർക്കട്ടേ?")){
+   c.entries.push({
+    type:type,
+    amount:amount,
+    date:new Date().toLocaleString("en-IN")
+   });
+   save();
+   selectCustomer(c.id);
+   document.getElementById("voiceStatus").textContent="ഇടപാട് രേഖപ്പെടുത്തി";
+  }
+  return;
+ }
+
+ document.getElementById("voiceStatus").textContent=
+  "കമാൻഡ് വ്യക്തമായില്ല. വീണ്ടും പറയുക.";
 }
 
 showCustomers();
